@@ -49,7 +49,7 @@
     "@matdata/yasgui": "^6.10.0",
     "@types/jest": "^30.0.0",
     "@types/n3": "^1.26.4",
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.7",
     "cssnano": "^9.9.0",
     "esbuild": "^0.28.2",
     "jest": "^30.5.2",
