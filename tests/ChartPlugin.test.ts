@@ -121,6 +121,44 @@ describe('ChartPlugin', () => {
     expect(info?.getData()).toMatch(/^data:image\/png/);
   });
 
+  it('gives the chart a text alternative', () => {
+    const yasr = makeYasr(lengthPerCategory);
+    new ChartPlugin(yasr).draw();
+    const canvas = yasr.resultsEl.querySelector('.chart-canvas') as HTMLElement;
+    expect(canvas.getAttribute('role')).toBe('img');
+    expect(canvas.getAttribute('aria-label')).toMatch(/^Bar chart of .+, 3 categories$/);
+  });
+
+  it('closes the Values picker on Escape and focuses its button', () => {
+    const yasr = makeYasr(lengthPerCategory);
+    new ChartPlugin(yasr).draw();
+    const picker = yasr.resultsEl.querySelector('.chart-values-picker') as HTMLDetailsElement;
+    picker.open = true;
+    const checkbox = picker.querySelector('input') as HTMLInputElement;
+    checkbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(picker.open).toBe(false);
+    expect(document.activeElement).toBe(picker.querySelector('summary'));
+  });
+
+  it('hides the Ctrl+click hint and ignores Ctrl+click without a way to describe', () => {
+    const yasr = makeYasr(lengthPerCategory);
+    delete yasr.executeQuery;
+    const plugin = new ChartPlugin(yasr);
+    plugin.draw();
+    const option = chartInstance.setOption.mock.calls[0][0];
+    const html = option.tooltip.formatter([
+      { dataIndex: 0, value: 1, seriesName: 'length', marker: '' },
+    ]);
+    expect(html).not.toContain('Ctrl+click');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const clickHandler = chartInstance.on.mock.calls.find((c: any[]) => c[0] === 'click')[1];
+    clickHandler({ seriesIndex: 0, dataIndex: 1, event: { event: { ctrlKey: true } } });
+    expect(warn).not.toHaveBeenCalled();
+    expect(document.querySelector('.chart-describe-modal')).toBeNull();
+    warn.mockRestore();
+    plugin.destroy();
+  });
+
   it('shows a message for results without numbers', () => {
     const yasr = makeYasr(textOnly);
     new ChartPlugin(yasr).draw();

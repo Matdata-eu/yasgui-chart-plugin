@@ -5,6 +5,7 @@
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import {
+  AriaComponent,
   DataZoomComponent,
   GridComponent,
   LegendComponent,
@@ -36,6 +37,7 @@ import type {
   ChartPluginOptions,
   ChartSettings,
   PrefixMap,
+  ChartType,
   ResolvedChartSettings,
   SparqlSelectResults,
   Yasr,
@@ -60,6 +62,7 @@ echarts.use([
   LineChart,
   PieChart,
   ScatterChart,
+  AriaComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,
@@ -69,6 +72,31 @@ echarts.use([
 ]);
 
 const DEFAULT_MAX_ROWS = 5000;
+
+const CHART_TYPE_NAMES: Record<ChartType, string> = {
+  bar: 'Bar chart',
+  'stacked-bar': 'Stacked bar chart',
+  'horizontal-bar': 'Horizontal bar chart',
+  line: 'Line chart',
+  area: 'Area chart',
+  pie: 'Pie chart',
+  donut: 'Donut chart',
+  scatter: 'Scatter chart',
+  histogram: 'Histogram',
+};
+
+/** A short text alternative for the chart, until ECharts writes its own description */
+export function chartSummary(resolved: ResolvedChartSettings, data: ChartData): string {
+  const type = CHART_TYPE_NAMES[resolved.chartType] ?? 'Chart';
+  const values = resolved.values.join(', ') || 'values';
+  if (data.kind === 'histogram') return `${type} of ${values} in ${data.bins.length} bins`;
+  const by = resolved.category ? ` by ${resolved.category}` : '';
+  const count =
+    data.kind === 'category'
+      ? `${data.categories.length} categories`
+      : `${data.series.reduce((n, s) => n + s.points.length, 0)} points`;
+  return `${type} of ${values}${by}, ${count}`;
+}
 const MIN_CHART_HEIGHT = 320;
 
 const ICON_SVG = iconSvg('chart-column');
@@ -260,6 +288,9 @@ class ChartPlugin {
 
     const chartEl = document.createElement('div');
     chartEl.className = 'chart-canvas';
+    // ECharts replaces this label with a description of the data once it draws
+    chartEl.setAttribute('role', 'img');
+    chartEl.setAttribute('aria-label', chartSummary(this.resolved, this.data));
     wrapper.appendChild(chartEl);
     this.chartEl = chartEl;
     this.yasr.resultsEl.appendChild(wrapper);
@@ -320,7 +351,9 @@ class ChartPlugin {
 
   private applyOption(): void {
     if (!this.chart || !this.data || !this.resolved) return;
-    this.option = buildChartOption(this.data, this.resolved, getThemeColors());
+    this.option = buildChartOption(this.data, this.resolved, getThemeColors(), {
+      describable: this.canDescribe(),
+    });
     this.chart.setOption(this.option, true);
   }
 
@@ -337,9 +370,14 @@ class ChartPlugin {
     this.render();
   }
 
+  /** Whether Ctrl+click can show triples: through the host, or with a background query */
+  private canDescribe(): boolean {
+    return hasHostDescribe(this.yasr) || typeof this.yasr.executeQuery === 'function';
+  }
+
   private handleChartClick(params: any): void {
     const event: MouseEvent | undefined = params?.event?.event;
-    if (!event || !(event.ctrlKey || event.metaKey) || !this.data) return;
+    if (!event || !(event.ctrlKey || event.metaKey) || !this.data || !this.canDescribe()) return;
     const iri = iriForClick(this.data, params);
     if (!iri) return;
     this.runResourceQuery(iri, event.shiftKey ? 'object' : 'subject');

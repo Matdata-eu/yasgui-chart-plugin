@@ -130,6 +130,21 @@ describe('buildChartOption', () => {
     expect(html).toContain('http://example.org/cat/A');
     expect(html).toContain('Ctrl+click');
   });
+
+  it('leaves out the Ctrl+click hint when the host cannot describe IRIs', () => {
+    const { chartData, settings } = setup(lengthPerCategory);
+    const option = buildChartOption(chartData, settings, colors, { describable: false });
+    const html = option.tooltip.formatter([
+      { dataIndex: 0, value: 1, seriesName: 'length', marker: '' },
+    ]);
+    expect(html).toContain('http://example.org/cat/A');
+    expect(html).not.toContain('Ctrl+click');
+  });
+
+  it('turns on the ECharts aria description', () => {
+    const { option } = setup(lengthPerCategory);
+    expect(option.aria).toEqual({ enabled: true });
+  });
 });
 
 describe('iriForClick', () => {

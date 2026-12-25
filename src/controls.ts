@@ -204,6 +204,14 @@ function renderPickers(
     list.appendChild(item);
   }
   valuesPicker.appendChild(list);
+  // Escape closes the list and returns focus to its button, like the view settings menu
+  valuesPicker.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && valuesPicker.open) {
+      e.stopPropagation();
+      valuesPicker.open = false;
+      summary.focus();
+    }
+  });
   // In the host toolbar a <div> wraps the picker: a <label> would toggle its first checkbox
   fields.push(
     field(
