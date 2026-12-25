@@ -32,10 +32,17 @@ export function formatNumber(value: number | null | undefined): string {
   return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 }
 
-function iriLine(iri: string | undefined, label: string): string {
+/** Options that depend on the host rather than on the data */
+export interface ChartOptionContext {
+  /** Whether Ctrl+click can show an IRI's triples; when false the tooltip leaves out the hint */
+  describable?: boolean;
+}
+
+function iriLine(iri: string | undefined, label: string, describable: boolean): string {
   if (!iri) return '';
   const extra = iri !== label ? `<div class="chart-tooltip-iri">${escapeHtml(iri)}</div>` : '';
-  return `${extra}<div class="chart-tooltip-hint">${DESCRIBE_HINT}</div>`;
+  const hint = describable ? `<div class="chart-tooltip-hint">${DESCRIBE_HINT}</div>` : '';
+  return `${extra}${hint}`;
 }
 
 function baseOption(colors: ChartThemeColors, pointCount: number): Record<string, any> {
@@ -44,6 +51,8 @@ function baseOption(colors: ChartThemeColors, pointCount: number): Record<string
     backgroundColor: 'transparent',
     animation: pointCount <= ANIMATION_LIMIT,
     textStyle: { color: colors.text, fontFamily: 'inherit' },
+    // Lets ECharts describe the chart and its data in the container's aria-label
+    aria: { enabled: true },
     tooltip: {
       confine: true,
       backgroundColor: colors.tooltipBackground,
@@ -86,7 +95,8 @@ function legend(colors: ChartThemeColors, show: boolean) {
 function categoryOption(
   data: CategoryData,
   settings: ResolvedChartSettings,
-  colors: ChartThemeColors
+  colors: ChartThemeColors,
+  describable: boolean
 ): Record<string, any> {
   const pointCount = data.categories.length * Math.max(1, data.series.length);
   const option = baseOption(colors, pointCount);
@@ -101,7 +111,7 @@ function categoryOption(
       return (
         `<strong>${escapeHtml(category.label)}</strong><br/>` +
         `${escapeHtml(first?.name || '')}: ${formatNumber(p.value)} (${p.percent}%)` +
-        iriLine(category.iri, category.label)
+        iriLine(category.iri, category.label, describable)
       );
     };
     option.legend = legend(colors, data.categories.length <= 30);
@@ -171,7 +181,7 @@ function categoryOption(
           `${p.marker}${escapeHtml(p.seriesName)}: <strong>${formatNumber(p.value)}</strong>`
       )
       .join('<br/>');
-    return `<strong>${escapeHtml(category.label)}</strong><br/>${rows}${iriLine(category.iri, category.label)}`;
+    return `<strong>${escapeHtml(category.label)}</strong><br/>${rows}${iriLine(category.iri, category.label, describable)}`;
   };
 
   if (labels.length > ZOOM_THRESHOLD) {
@@ -209,7 +219,8 @@ function categoryOption(
 function xyOption(
   data: XYData,
   settings: ResolvedChartSettings,
-  colors: ChartThemeColors
+  colors: ChartThemeColors,
+  describable: boolean
 ): Record<string, any> {
   const pointCount = data.series.reduce((n, s) => n + s.points.length, 0);
   const option = baseOption(colors, pointCount);
@@ -247,7 +258,7 @@ function xyOption(
       title +
       `${escapeHtml(data.xName)}: ${escapeHtml(formatX(point.x))}<br/>` +
       `${p.marker}${escapeHtml(p.seriesName)}: <strong>${formatNumber(point.y)}</strong>` +
-      iriLine(point.iri, point.label || '')
+      iriLine(point.iri, point.label || '', describable)
     );
   };
   option.series = data.series.map((s) => ({
@@ -306,11 +317,13 @@ function histogramOption(data: HistogramData, colors: ChartThemeColors): Record<
 export function buildChartOption(
   data: ChartData,
   settings: ResolvedChartSettings,
-  colors: ChartThemeColors
+  colors: ChartThemeColors,
+  context: ChartOptionContext = {}
 ): Record<string, any> {
+  const describable = context.describable !== false;
   if (data.kind === 'histogram') return histogramOption(data, colors);
-  if (data.kind === 'xy') return xyOption(data, settings, colors);
-  return categoryOption(data, settings, colors);
+  if (data.kind === 'xy') return xyOption(data, settings, colors, describable);
+  return categoryOption(data, settings, colors, describable);
 }
 
 /**
